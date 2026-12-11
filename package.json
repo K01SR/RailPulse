@@ -11,7 +11,10 @@
     "test": "tsx --test packages/sdk/*.test.ts",
     "dev": "vite apps/playground",
     "build:sdk": "tsc --strict --skipLibCheck --target ES2022 --module NodeNext --declaration --outDir packages/sdk/dist packages/sdk/index.ts",
-    "prestart": "npm run build:sdk"
+    "prestart": "npm run build:sdk",
+    "sentinel": "node packages/cli/sentinel.mjs",
+    "example": "node examples/order-fulfilment/demo.mjs",
+    "test:browser": "node --test tests/playground.test.mjs"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",
@@ -34,5 +37,8 @@
     "typescript": "5.9.3",
     "vite": "7.3.8",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
   }
 }

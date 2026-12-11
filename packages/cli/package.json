@@ -1,0 +1,8 @@
+{
+  "name": "@sentinel-lab/cli",
+  "version": "0.2.0",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "sentinel": "./sentinel.mjs" },
+  "files": ["sentinel.mjs"]
+}

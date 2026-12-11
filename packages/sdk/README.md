@@ -23,3 +23,5 @@ const finding = purchase.evaluate({
 ```
 
 Your integration supplies the correlation key, the trigger time in epoch milliseconds, authoritative outcome evidence, and the event names associated with that key. Persist these inputs and evaluate pending obligations on a recurring schedule. Use `outcome: 'unknown'` when your source is unavailable. A reported event does not by itself verify an outcome.
+
+Use `createWorker(adapter, { maxAgeMs: 5000 })` when a recurring worker owns verification. The adapter claims due work, provides an evidence reader for each job, and saves the returned finding. Persist `verified` and `violated` as completed checks. Reschedule `pending` and `unknown`. Provide `outcomeAt` when available to detect a verified outcome that occurred after the deadline. See the railway PostgreSQL adapter and the separate SQLite order example in the repository.
