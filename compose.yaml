@@ -1,0 +1,92 @@
+name: sentinel
+x-app: &app
+  image: sentinel-lab:local
+  init: true
+  depends_on:
+    postgres: {condition: service_healthy}
+  restart: on-failure
+  environment: &app-env
+    DATABASE_URL: postgres://sentinel:sentinel@postgres/sentinel
+    OTLP_URL: http://toxiproxy:4318
+services:
+  booking:
+    <<: *app
+    build: .
+    depends_on:
+      postgres: {condition: service_healthy}
+      toxiproxy: {condition: service_started}
+    environment:
+      <<: *app-env
+      SERVICE: booking
+      SERVE_UI: "1"
+      TOXIPROXY_URL: http://toxiproxy:8474
+      COLLECTOR_HEALTH: http://collector:13133/
+      LOKI_HEALTH: http://loki:3100/ready
+      TEMPO_HEALTH: http://tempo:3200/ready
+    ports: ["127.0.0.1:4173:4000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  payment:
+    <<: *app
+    depends_on:
+      booking: {condition: service_healthy}
+    environment:
+      <<: *app-env
+      SERVICE: payment
+  ticketing:
+    <<: *app
+    depends_on:
+      booking: {condition: service_healthy}
+    environment:
+      <<: *app-env
+      SERVICE: ticketing
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: sentinel
+      POSTGRES_DB: sentinel
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel -d sentinel"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.141.0
+    volumes: ["./observability/collector.yaml:/etc/otelcol-contrib/config.yaml:ro"]
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-remote-write-receiver", "--enable-feature=exemplar-storage"]
+    volumes: ["./observability/prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
+  loki:
+    image: grafana/loki:3.6.2
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+  tempo:
+    image: grafana/tempo:2.9.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["./observability/tempo.yaml:/etc/tempo.yaml:ro"]
+  grafana:
+    image: grafana/grafana:12.3.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/executive.json
+    ports: ["127.0.0.1:3030:3000"]
+    volumes:
+      - "./observability/grafana/provisioning:/etc/grafana/provisioning:ro"
+      - "./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro"
+  k6:
+    image: grafana/k6:1.4.2
+    profiles: ["bench"]
+    depends_on:
+      booking: {condition: service_healthy}
+    volumes: ["./railbench:/bench:ro"]
+    command: ["run", "/bench/scenarios.js"]
+volumes:
+  postgres:
