@@ -2,9 +2,9 @@
 
 Run `docker compose up --build -d --wait` and open the [playground](http://localhost:4173), the [executive dashboard](http://localhost:3030/d/executive), and the [paid-booking alert](http://localhost:3030/alerting/grafana/unfulfilled/view).
 
-For the opening demonstration, use one normal booking and one silent ticket failure on a fresh Compose database. The playground shows HTTP 200 for both, 50% verified fulfilment, and ₹15 unresolved. After the alert fires, follow the trace to the booking, payment, and ticketing services. Use the booking ID in the investigation dashboard to find the matching logs. Recover the ticket and verify that the payment record remains the same. Keep auto-recovery disabled for this walkthrough.
+For the opening demonstration, open **Guided walkthrough**, run the baseline, and then run the silent failure on a fresh Compose database. The playground shows HTTP 200 for both, 50% verified fulfilment, and ₹15 unresolved. After the alert fires, follow the trace to the booking, payment, and ticketing services. Use the booking ID in the investigation dashboard to find the matching logs. Recover the ticket and verify that the payment record remains the same. Keep auto-recovery disabled for this walkthrough.
 
-Choose one follow-up based on the audience:
+Open **Free experiment** for a follow-up based on the audience:
 
 | Show | What to point out |
 | --- | --- |

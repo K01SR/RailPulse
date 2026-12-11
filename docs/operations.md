@@ -23,13 +23,13 @@ After the demo, use `docker compose -p sentinel-demo-fresh down` and `docker com
 
 ## Demonstrate the difference
 
-1. Run one **Normal operation** booking. Inspect its payment and ticket in the evidence panel.
-2. Run one **Silent ticket failure** booking. On a fresh two-booking run the dashboard shows both requests succeeded, one out of two paid bookings was fulfilled, and ₹15 remains unresolved.
+1. In **Guided walkthrough**, choose **Run baseline**. Inspect its payment and ticket in the evidence panel.
+2. Choose **Run silent failure**. On a fresh two-booking run the dashboard shows both requests succeeded, one out of two paid bookings was fulfilled, and ₹15 remains unresolved.
 3. Keep the breach open while the worker records it and the [Grafana rule](http://localhost:3030/alerting/grafana/unfulfilled/view) evaluates. The contract deadline is three seconds; alert evaluation occurs every ten seconds and can take additional cycles.
 4. Use the affected booking UUID in the [investigation dashboard](http://localhost:3030/d/investigation). Compare payment evidence, booking and investigation traces, and Loki logs.
 5. Select **Recover ticket**. The evidence panel should show a recovered ticket and the original payment. The resolved booking leaves the unresolved total.
 
-The [presenter run sheet](demo-v0.2.md) includes follow-up options. The **Rush hour · 25** button sends a small batch through the current scenario. Use [RailBench](railbench.md) for controlled traffic and measured results.
+The [presenter run sheet](demo-v0.2.md) includes follow-up options. **Free experiment** exposes all scenarios and the **Run 25 bookings** button. Select a ledger row to see the recovery action or the reason it is unavailable. **Telemetry controls** are separate and require confirmation before interruption. Use [RailBench](railbench.md) for controlled traffic and measured results.
 
 ## Fault catalog
 

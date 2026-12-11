@@ -14,13 +14,13 @@ docker compose up --build -d
 
 Open the [playground](http://localhost:4173) and [Grafana](http://localhost:3030). Compose binds those interfaces to loopback. Grafana opens in viewer mode and includes five provisioned dashboards. Allow a few seconds for the services and telemetry backends to start.
 
-1. Select **Normal operation** and run a booking to establish a baseline.
-2. Select **Silent ticket failure**, then run a second booking. The second request returns HTTP 200. The payment ledger shows ₹15 committed and the ticket record is missing.
+1. In **Guided walkthrough**, choose **Run baseline** and wait for the issued ticket.
+2. Choose **Run silent failure**. The second request returns HTTP 200. The payment ledger shows ₹15 committed and the ticket record is missing.
 3. Wait for the 3-second contract deadline and the next reconciliation sweep. Verified fulfilment is 50% across those two paid bookings, with ₹15 unresolved. [Paid bookings remain unfulfilled](http://localhost:3030/alerting/grafana/unfulfilled/view) evaluates every 10 seconds. Keep the breach open until the alert fires if presenting this step.
 4. Open the booking or violation trace from the evidence panel. In Grafana, the investigation dashboard accepts the full booking ID. Loki records include that ID and the OpenTelemetry trace ID.
 5. Choose **Recover ticket** while the simulated 10-minute travel window is open. The ticket service verifies the existing payment under a database lock and issues one ticket. An expired booking with the correct captured amount receives a simulated refund. A mismatched payment records an escalation.
 
-Totals are cumulative across persisted bookings. HTTP success uses completed HTTP responses as its denominator. Verified fulfilment uses paid bookings. Affected bookings and unresolved money include paid bookings awaiting their deadline. Grafana separately counts open contract violations after the deadline.
+Use **Free experiment** to choose other faults, stations, channels, or batch traffic. The walkthrough progress is held in the current page, while totals are cumulative across persisted bookings. HTTP success uses completed HTTP responses as its denominator. Verified fulfilment uses paid bookings. Affected bookings and unresolved money include paid bookings awaiting their deadline. Grafana separately counts open contract violations after the deadline.
 
 ## RailBench
 
