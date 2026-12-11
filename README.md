@@ -2,6 +2,8 @@
 
 Sentinel checks whether a successful request produced the business outcome it promised. The Mumbai Local playground runs actual bookings against three Fastify services and a PostgreSQL ledger. OpenTelemetry, Grafana, Prometheus, Loki, and Tempo show the execution and the business evidence.
 
+[Read the complete documentation](docs/index.md) for architecture, operations, the SDK, and benchmarks.
+
 ## Run locally
 
 With Docker and Compose installed, run:
@@ -63,7 +65,7 @@ const result = contract.evaluate({
 
 An adapter supplies the authoritative trigger timestamp, outcome evidence and observed event names for a correlation key. The SDK evaluates them without depending on Fastify, PostgreSQL, or telemetry. The playground adapter persists evidence and findings in PostgreSQL and performs a one-second reconciliation sweep. A separate violation span links back to the original booking span when its context exists.
 
-Prometheus scrapes booking, payment, ticketing and Collector metrics over a path separate from OTLP. The Collector sends logs to Loki and traces to Tempo. Tempo generates service graph metrics for Prometheus. See the [Loki OTLP ingestion guide](https://grafana.com/docs/loki/latest/send-data/otel/) and [Tempo metrics generator documentation](https://grafana.com/docs/tempo/latest/metrics-from-traces/metrics-generator/).
+Prometheus scrapes booking, payment, ticketing and Collector metrics over a path separate from OTLP. The Collector sends logs to Loki and traces to Tempo. The Collector generates service graph and span metrics before trace sampling, and Prometheus scrapes them. See the [Loki OTLP ingestion guide](https://grafana.com/docs/loki/latest/send-data/otel/) and [Trace metrics placement guidance](https://grafana.com/docs/tempo/latest/metrics-from-traces/where-to-generate-metrics/).
 
 The simulated payment and ticket services share PostgreSQL. The default keeps every trace for the demo. A selective policy is available for experiments. The package can be built locally, and the repository is ready to be pushed to a chosen GitHub remote.
 
