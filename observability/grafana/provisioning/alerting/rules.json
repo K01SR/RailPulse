@@ -1,0 +1,202 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "Sentinel",
+      "folder": "Sentinel",
+      "interval": "10s",
+      "rules": [
+        {
+          "uid": "unfulfilled",
+          "title": "Paid bookings remain unfulfilled",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 60,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                },
+                "expr": "sentinel_ledger{job=\"booking\",measure=\"open_violations\"}",
+                "refId": "A",
+                "instant": true,
+                "range": false,
+                "intervalMs": 2000,
+                "maxDataPoints": 600
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "type": "threshold",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "5s",
+          "annotations": {
+            "summary": "Paid bookings remain unfulfilled"
+          },
+          "labels": {
+            "project": "sentinel"
+          }
+        },
+        {
+          "uid": "monitoring-degraded",
+          "title": "Telemetry pipeline degraded",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 60,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                },
+                "expr": "(1 - min(sentinel_pipeline_up{job=\"booking\"})) or (1 - up{job=\"booking\"})",
+                "refId": "A",
+                "instant": true,
+                "range": false,
+                "intervalMs": 2000,
+                "maxDataPoints": 600
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "type": "threshold",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "5s",
+          "annotations": {
+            "summary": "Telemetry pipeline degraded"
+          },
+          "labels": {
+            "project": "sentinel"
+          }
+        },
+        {
+          "uid": "assurance-stale",
+          "title": "Assurance reconciliation is stale",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 60,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                },
+                "expr": "time() - sentinel_reconciliation_timestamp_seconds{job=\"booking\"} - 5",
+                "refId": "A",
+                "instant": true,
+                "range": false,
+                "intervalMs": 2000,
+                "maxDataPoints": 600
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "type": "threshold",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "5s",
+          "annotations": {
+            "summary": "Assurance reconciliation is stale"
+          },
+          "labels": {
+            "project": "sentinel"
+          }
+        }
+      ]
+    }
+  ]
+}
