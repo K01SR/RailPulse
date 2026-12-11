@@ -8,6 +8,8 @@ COPY tsconfig.json ./
 COPY packages packages
 COPY services services
 COPY apps apps
+ARG VITE_GRAFANA_URL=""
+ENV VITE_GRAFANA_URL=${VITE_GRAFANA_URL}
 RUN npm run build
 USER node
 EXPOSE 4000

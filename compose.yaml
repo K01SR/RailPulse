@@ -11,7 +11,10 @@ x-app: &app
 services:
   booking:
     <<: *app
-    build: .
+    build:
+      context: .
+      args:
+        VITE_GRAFANA_URL: ${VITE_GRAFANA_URL:-}
     depends_on:
       postgres: {condition: service_healthy}
       toxiproxy: {condition: service_started}
