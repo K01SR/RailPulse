@@ -2,7 +2,7 @@
 
 Sentinel checks whether a successful request produced the business outcome it promised. The Mumbai Local playground runs actual bookings against three Fastify services and a PostgreSQL ledger. OpenTelemetry, Grafana, Prometheus, Loki, and Tempo show the execution and the business evidence.
 
-[Read the complete documentation](docs/index.md) for architecture, operations, the SDK, and benchmarks.
+[Read the complete documentation](docs/index.md) for architecture, operations, the SDK, benchmarks, and the [Oracle Cloud deployment](docs/deployment-oci.md).
 
 ## Run locally
 

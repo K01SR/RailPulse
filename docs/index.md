@@ -10,6 +10,7 @@ Sentinel monitors whether a transaction delivered its promised business outcome.
 | [Observability and investigation](observability.md) | Grafana dashboards, Prometheus metrics, logs, traces, alerts, and sampling |
 | [Use and extend the SDK](sdk-and-development.md) | SDK API, adapters, HTTP API, CLI, development, and contributions |
 | [RailBench and benchmark methodology](railbench.md) | Test commands, independent scoring, measured results, and limits |
+| [Deploy on Oracle Cloud](deployment-oci.md) | OCI topology, private dashboard access, redeploys, verification, and troubleshooting |
 | [Live demo run sheet](demo-v0.2.md) | What to show an audience in a few minutes |
 | [HTTP API specification](openapi.yaml) | Machine-readable OpenAPI description |
 | [Local Git workflow](git-workflow.md) | Branching, tagging, and publishing |
