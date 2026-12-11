@@ -1,0 +1,81 @@
+openapi: 3.1.0
+info:
+  title: Sentinel local lab API
+  version: 0.2.0
+servers:
+  - url: http://localhost:4173
+paths:
+  /api/bookings:
+    post:
+      summary: Run a simulated booking
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$'}
+          description: Repeat the same key and input to reuse the booking. An in-progress replay can return 202.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [station, fault]
+              properties:
+                station: {enum: [Churchgate, Dadar, Bandra, Andheri, Borivali, Thane, Kurla]}
+                channel: {enum: [app, kiosk], default: app}
+                fault:
+                  enum: [normal, missing-ticket, lost-response, missing-webhook, duplicate-webhook, gateway-timeout, out-of-order, stale-evidence, expired-travel, refund-race, recovery-disconnect, amount-mismatch, phantom-ticket, late-ticket, outbox-replay]
+      responses:
+        '200': {description: Checkout acknowledged, including silent fault scenarios}
+        '202': {description: Idempotent replay while the first request is in progress}
+        '400': {description: Invalid input}
+        '409': {description: The idempotency key belongs to different input}
+        '502': {description: Payment or downstream response unavailable}
+        '504': {description: Simulated payment gateway timeout}
+  /api/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+    get:
+      summary: Read authoritative evidence and the assurance job
+      responses:
+        '200': {description: Booking evidence}
+        '404': {description: Booking not found}
+  /api/bookings/{id}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+      - in: path
+        name: action
+        required: true
+        schema: {enum: [recover, refund]}
+    post:
+      summary: Resolve a detected incident
+      responses:
+        '200': {description: Issued, refunded, or already resolved}
+        '409': {description: No eligible action or payment mismatch}
+        '502': {description: Recovery response lost; read evidence before retry}
+  /api/state:
+    get:
+      summary: Read ledger totals, recent evidence and telemetry health
+      responses:
+        '200': {description: Current laboratory state}
+  /api/telemetry:
+    put:
+      summary: Toggle the lab's OTLP connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties: {enabled: {type: boolean}}
+      responses:
+        '200': {description: Proxy state changed}
+        '400': {description: Invalid input}
+components:
+  parameters:
+    BookingID:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}

@@ -16,7 +16,7 @@ Open the [playground](http://localhost:4173) and [Grafana](http://localhost:3030
 2. Select **Silent ticket failure**, then run a second booking. The second request returns HTTP 200. The payment ledger shows ₹15 committed and the ticket record is missing.
 3. Wait for the 3-second contract deadline and the next reconciliation sweep. Verified fulfilment is 50% across those two paid bookings, with ₹15 unresolved. [Paid bookings remain unfulfilled](http://localhost:3030/alerting/grafana/unfulfilled/view) evaluates every 10 seconds. Keep the breach open until the alert fires if presenting this step.
 4. Open the booking or violation trace from the evidence panel. In Grafana, the investigation dashboard accepts the full booking ID. Loki records include that ID and the OpenTelemetry trace ID.
-5. Choose **Recover ticket** while the simulated 10-minute travel window is open. The ticket service verifies the existing payment under a database lock and issues one ticket. Expired requests record an escalation instead of issuing a ticket.
+5. Choose **Recover ticket** while the simulated 10-minute travel window is open. The ticket service verifies the existing payment under a database lock and issues one ticket. An expired booking with the correct captured amount receives a simulated refund. A mismatched payment records an escalation.
 
 Totals are cumulative across persisted bookings. HTTP success uses completed HTTP responses as its denominator. Verified fulfilment uses paid bookings. Affected bookings and unresolved money include paid bookings awaiting their deadline. Grafana separately counts open contract violations after the deadline.
 
@@ -65,7 +65,40 @@ An adapter supplies the authoritative trigger timestamp, outcome evidence and ob
 
 Prometheus scrapes booking, payment, ticketing and Collector metrics over a path separate from OTLP. The Collector sends logs to Loki and traces to Tempo. Tempo generates service graph metrics for Prometheus. See the [Loki OTLP ingestion guide](https://grafana.com/docs/loki/latest/send-data/otel/) and [Tempo metrics generator documentation](https://grafana.com/docs/tempo/latest/metrics-from-traces/metrics-generator/).
 
-The simulated payment and ticket services share PostgreSQL. Full trace export keeps the demo easy to investigate. The package can be built locally, and the repository is ready to be pushed to a chosen GitHub remote.
+The simulated payment and ticket services share PostgreSQL. The default keeps every trace for the demo. A selective policy is available for experiments. The package can be built locally, and the repository is ready to be pushed to a chosen GitHub remote.
+
+## Durable assurance and recovery
+
+The payment transaction writes the payment, the deadline job, and the confirmation outbox entry together. The outbox retries missed foreground deliveries. Intentional missing confirmation scenarios suppress delivery so the failure can be demonstrated. A booking API caller can supply an `Idempotency-Key` and reuse the same booking on retry. The PostgreSQL worker records findings from fresh authoritative evidence and treats stale evidence as unknown until the next check. A late ticket still counts as a missed deadline.
+
+Recovering a ticket and refunding a payment share the same database lock and are mutually exclusive. Recovery reuses the captured payment. Set `SENTINEL_AUTO_RECOVER=1 docker compose up -d` to enable a durable recovery queue with a lease and bounded retries. The live demo defaults to manual recovery so there is time to investigate a violation before resolving it.
+
+The [Order fulfilment example](examples/order-fulfilment/README.md) uses the same SDK worker with independent SQLite evidence. [OpenAPI reference](docs/openapi.yaml).
+
+## Selective trace retention
+
+Set `SENTINEL_TRACE_SAMPLE_PERCENT=5 docker compose up -d collector` to keep a 5% sample of healthy traces alongside errors, slow traces, and Sentinel investigation and recovery spans. Restore the demo setting with `SENTINEL_TRACE_SAMPLE_PERCENT=100 docker compose up -d collector`. A delayed violation creates a separately retained trace linked to the original booking context. The original trace may have been discarded. Generate RED metrics and service graphs before sampling so they represent incoming traffic. [Grafana guidance on sampling and metric generation](https://grafana.com/docs/tempo/latest/metrics-from-traces/where-to-generate-metrics/).
+
+Use a dedicated Compose project with no other booking traffic to repeat the comparison. Start it before running the script. With custom Grafana ports set `GRAFANA_URL` as well.
+
+```sh
+docker compose -p sentinel-benchmark up --build -d --wait
+COMPOSE_PROJECT_NAME=sentinel-benchmark TRANSACTIONS=1000 ./railbench/compare-retention.sh
+COMPOSE_PROJECT_NAME=sentinel-benchmark ./railbench/restart-worker.sh
+```
+
+The comparison uses one missing ticket for every 20 bookings. PostgreSQL scores actual outcomes independently of the emitted telemetry. The comparison counts trace objects rather than stored bytes. See [comparison results](railbench/reports/product-expansion.md).
+
+## CLI
+
+Run `npm run sentinel -- --help` to list the local CLI commands. It can scaffold and validate a contract, start the lab, inject a booking fault, run RailBench and export the current ledger report. Example commands:
+
+```sh
+npm run sentinel -- init
+npm run sentinel -- contracts validate
+npm run sentinel -- fault inject missing-ticket Dadar
+npm run sentinel -- report export sentinel-report.json
+```
 
 ## Development
 
@@ -76,3 +109,9 @@ npm run build
 ```
 
 `docker compose down` stops the lab and retains booking records. The PostgreSQL volume is lab data.
+
+For the browser smoke test, start the lab in manual recovery mode and supply a local Chromium installation:
+
+```sh
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:browser
+```
