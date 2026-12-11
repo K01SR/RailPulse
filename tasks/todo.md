@@ -1,0 +1,4 @@
+- [x] SDK and durable booking, payment, and ticket lifecycle. Verify normal and silent-failure paths.
+- [x] Faults, deadline detection, recovery, and passenger impact. Verify against PostgreSQL and retry recovery concurrently.
+- [x] Playground and Grafana monitoring. Verify live metrics, logs, traces, and outage reporting.
+- [x] One-command startup and reproducible RailBench assertions. Run against Compose.
