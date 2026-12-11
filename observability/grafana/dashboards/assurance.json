@@ -138,7 +138,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "clamp_min(sentinel_ledger{job=\"booking\",measure=\"affected\"} - sentinel_ledger{job=\"booking\",measure=\"open_violations\"}, 0)"
+          "expr": "clamp_min(sentinel_ledger{job=\"booking\",measure=\"affected\"} - ignoring(measure) sentinel_ledger{job=\"booking\",measure=\"open_violations\"}, 0)"
         }
       ],
       "id": 5,
