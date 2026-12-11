@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import { TraceEstimator } from './TraceEstimator.js';
 
 type Booking = {
-  id: string; station: string; fault: string; amount_paise: number; http_status: number | null;
+  id: string; station: string; fault: string; amount_paise: number; paid_amount_paise: number | null; http_status: number | null;
   trace_id: string; investigation_trace_id: string | null; paid_at: string | null;
-  issued_at: string | null; detected_at: string | null; valid_until: string; recovered: boolean; names: string[];
+  issued_at: string | null; refunded_at: string | null; detected_at: string | null; valid_until: string; recovered: boolean; names: string[];
   assurance: { status: string; missingEvents: string[] };
 };
 type State = {
@@ -20,8 +21,17 @@ const faults = [
   ['missing-webhook', 'Missing payment webhook', 'Commit payment without sending confirmation.'],
   ['duplicate-webhook', 'Duplicate payment webhook', 'Deliver the same confirmation twice.'],
   ['gateway-timeout', 'Payment gateway timeout', 'Time out before any payment is committed.'],
+  ['outbox-replay', 'Deferred payment confirmation', 'Send the confirmation from the durable outbox.'],
+  ['out-of-order', 'Out-of-order confirmation', 'Deliver confirmation before payment commits, then redeliver.'],
+  ['stale-evidence', 'Stale evidence', 'Return a stale snapshot on the first verification attempt.'],
+  ['expired-travel', 'Expired travel window', 'Close the travel window before recovery is available.'],
+  ['refund-race', 'Concurrent refund and recovery', 'Allow eligible refund and ticket requests to race in RailBench.'],
+  ['amount-mismatch', 'Payment amount mismatch', 'Capture the wrong fare and block ticket issuance.'],
+  ['phantom-ticket', 'Ticket event without a record', 'Emit a ticket-issued event without storing the ticket.'],
+  ['late-ticket', 'Ticket issued after deadline', 'Delay the authoritative ticket record past the contract deadline.'],
+  ['recovery-disconnect', 'Recovery response lost', 'Issue the recovered ticket, then close the connection before replying.'],
 ];
-const stations = ['Churchgate', 'Dadar', 'Bandra', 'Andheri', 'Borivali'];
+const stations = ['Churchgate', 'Dadar', 'Bandra', 'Andheri', 'Borivali', 'Thane', 'Kurla'];
 const grafana = import.meta.env.VITE_GRAFANA_URL ?? window.location.protocol + '//' + window.location.hostname + ':3030';
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const percent = (n = 0, d = 0) => d ? (100 * n / d).toFixed(1) + '%' : '—';
@@ -31,8 +41,8 @@ async function api<T>(path: string, options?: RequestInit) {
   const response = await fetch(path, { ...options, signal: AbortSignal.timeout(5000) });
   const data = await response.json();
   if (!response.ok && !data.id) {
-    const message = data.outcome === 'travel-window-expired'
-      ? 'Travel window expired. Sentinel recorded an escalation.'
+    const message = data.outcome === 'recovery-response-unavailable'
+      ? 'Recovery response was lost. Check the updated ticket record before retrying.'
       : data.error ?? data.outcome ?? 'Request failed';
     throw new Error(message);
   }
@@ -57,7 +67,7 @@ function Investigation({ row, recover, busy }: { row: Booking; recover: (id: str
     <p className="mono wrap">{row.id}</p>
     <dl>
       <div><dt>HTTP response</dt><dd>{row.http_status ?? 'In progress'}</dd></div>
-      <div><dt>Payment ledger</dt><dd>{row.paid_at ? rupees.format(row.amount_paise / 100) + ' committed' : 'No payment'}</dd></div>
+      <div><dt>Payment ledger</dt><dd>{row.refunded_at ? rupees.format(row.amount_paise / 100) + ' refunded' : row.paid_at ? rupees.format((row.paid_amount_paise ?? row.amount_paise) / 100) + ' committed' : 'No payment'}</dd></div>
       <div><dt>Ticket record</dt><dd>{row.recovered ? 'Recovered' : row.issued_at ? 'Issued' : 'Missing'}</dd></div>
       <div><dt>Travel window ends</dt><dd>{new Date(row.valid_until).toLocaleTimeString()}</dd></div>
     </dl>
@@ -67,8 +77,8 @@ function Investigation({ row, recover, busy }: { row: Booking; recover: (id: str
       {row.trace_id && <TraceLink id={row.trace_id}>Booking trace</TraceLink>}
       {row.investigation_trace_id && <TraceLink id={row.investigation_trace_id}>Violation trace</TraceLink>}
     </div>
-    {row.assurance.status === 'violated' && row.detected_at && <button className="primary" disabled={busy} onClick={() => recover(row.id)}>
-      Recover ticket
+    {row.assurance.status === 'violated' && row.detected_at && !row.refunded_at && <button className="primary" disabled={busy} onClick={() => recover(row.id)}>
+      {Date.parse(row.valid_until) <= Date.now() ? 'Refund payment' : 'Recover ticket'}
     </button>}
   </section>;
 }
@@ -77,6 +87,7 @@ function App() {
   const [state, setState] = useState<State>();
   const [fault, setFault] = useState('missing-ticket');
   const [station, setStation] = useState('Dadar');
+  const [channel, setChannel] = useState('app');
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [detail, setDetail] = useState<Booking>();
@@ -123,7 +134,7 @@ function App() {
     let firstId: string | undefined;
     for (let start = 0; start < count; start += 5) {
       const results = await Promise.all(Array.from({ length: Math.min(5, count - start) }, async () =>
-        api<{ id: string; httpStatus: number }>('/api/bookings', send('POST', { fault, station }))));
+        api<{ id: string; httpStatus: number }>('/api/bookings', send('POST', { fault, station, channel }))));
       firstId ??= results[0].id;
       setSelected(firstId);
     }
@@ -162,8 +173,12 @@ function App() {
           <label htmlFor="scenario">Scenario</label>
           <select id="scenario" value={fault} onChange={e => setFault(e.target.value)}>{faults.map(([id, name]) => <option value={id} key={id}>{name}</option>)}</select>
           <p className="hint">{faults.find(item => item[0] === fault)?.[2]}</p>
-          <label htmlFor="station">Origin station · Western line</label>
+          <label htmlFor="station">Origin station</label>
           <select id="station" value={station} onChange={e => setStation(e.target.value)}>{stations.map(name => <option key={name}>{name}</option>)}</select>
+          <label htmlFor="channel">Booking channel</label>
+          <select id="channel" value={channel} onChange={e => setChannel(e.target.value)}>
+            <option value="app">Mobile app</option><option value="kiosk">Station kiosk</option>
+          </select>
           <div className="actions"><button className="primary" disabled={busy} onClick={() => void run(() => simulate(1))}>Run booking</button>
             <button disabled={busy} onClick={() => void run(() => simulate(25))}>Rush hour · 25</button></div>
           <p role="status" className="hint">{busy ? 'Running…' : status}</p>
@@ -174,14 +189,16 @@ function App() {
             {state.recent.map(item => <tr key={item.id} className={selected === item.id ? 'selected' : ''}>
               <td><button className="row-link" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
                 {item.station}<small className="mono">{item.id.slice(0, 8)}</small></button></td>
-              <td className="mono">{item.http_status ?? '—'}</td><td><span className={'pill ' + item.assurance.status}>{item.recovered ? 'Recovered' : labels[item.assurance.status]}</span></td>
+              <td className="mono">{item.http_status ?? '—'}</td><td><span className={'pill ' + item.assurance.status}>{item.refunded_at ? 'Refunded' : item.recovered ? 'Recovered' : labels[item.assurance.status]}</span></td>
             </tr>)}</tbody></table>}
         </section>
         {row && <Investigation row={row} busy={busy} recover={id => void run(async () => {
           const result = await api<{ outcome: string }>('/api/bookings/' + id + '/recover', { method: 'POST' });
+          if (result.outcome === 'refunded' || result.outcome === 'already-refunded') return 'Original payment refunded.';
           return result.outcome === 'issued' ? 'Ticket recovered using the original payment.' : 'Ticket already exists.';
         })}/>}
       </div>
+      <TraceEstimator />
       <footer>Contract · {state?.contract.name ?? 'ticket-purchase'} <span>Payment confirmed → ticket issued within {((state?.contract.withinMs ?? 3000) / 1000)}s</span></footer>
     </main>
   </>;

@@ -31,3 +31,35 @@ CREATE TABLE IF NOT EXISTS violations (
   detected_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   trace_id text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS assurance_jobs (
+  booking_id uuid PRIMARY KEY REFERENCES payments(booking_id),
+  due_at timestamptz NOT NULL,
+  checked_at timestamptz,
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','unknown','verified','violated')),
+  attempts integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS assurance_jobs_due ON assurance_jobs(due_at) WHERE state IN ('pending','unknown');
+CREATE TABLE IF NOT EXISTS refunds (
+  booking_id uuid PRIMARY KEY REFERENCES payments(booking_id),
+  amount_paise integer NOT NULL CHECK (amount_paise > 0),
+  refunded_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'app';
+CREATE TABLE IF NOT EXISTS recovery_jobs (
+  booking_id uuid PRIMARY KEY REFERENCES violations(booking_id),
+  available_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  attempts integer NOT NULL DEFAULT 0,
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','complete','escalated')),
+  last_outcome text
+);
+CREATE INDEX IF NOT EXISTS recovery_jobs_due ON recovery_jobs(available_at) WHERE state='pending';
+CREATE TABLE IF NOT EXISTS payment_outbox (
+  booking_id uuid PRIMARY KEY REFERENCES payments(booking_id),
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','sent','suppressed','dead')),
+  available_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  attempts integer NOT NULL DEFAULT 0,
+  last_error text
+);
+CREATE INDEX IF NOT EXISTS payment_outbox_due ON payment_outbox(available_at) WHERE state='pending';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS request_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS bookings_request_key ON bookings(request_key);

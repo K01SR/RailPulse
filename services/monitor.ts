@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { Counter, Gauge, Histogram, Registry } from 'prom-client';
-import { pool, contract, assessment, totals, evidence, transaction } from './db.js';
-import { report, span, traceId } from './telemetry.js';
+import { pool, totals } from './db.js';
+import { autoRecover, runRecoveryJobs } from './recovery.js';
+import { backfillJobs, bookingWorker } from './assurance.js';
 
 export const registry = new Registry<typeof Registry.OPENMETRICS_CONTENT_TYPE>();
 registry.setContentType(Registry.OPENMETRICS_CONTENT_TYPE);
@@ -31,9 +32,14 @@ const business = new Gauge({
   name: 'sentinel_ledger', help: 'Business outcomes from PostgreSQL', labelNames: ['measure'], registers: [registry],
 });
 const impact = new Gauge({
-  name: 'sentinel_station_affected', help: 'Paid bookings missing a ticket by origin station', labelNames: ['station'],
+  name: 'sentinel_station_affected', help: 'Paid bookings missing a ticket by origin station', labelNames: ['station', 'line', 'channel'],
   registers: [registry],
 });
+const contractResults = new Counter({
+  name: 'sentinel_contract_results_total', help: 'Durable completed contract checks',
+  labelNames: ['outcome'], registers: [registry],
+});
+const publishedResults = { verified: 0, violated: 0 };
 const scenarios = new Gauge({
   name: 'sentinel_scenario_bookings', help: 'Bookings grouped by injected fault and HTTP status',
   labelNames: ['fault', 'http_status'], registers: [registry],
@@ -72,40 +78,31 @@ async function probe() {
   })));
 }
 
+const worker = bookingWorker(id => {
+  violationCounter.inc({ labels: {}, value: 1, exemplarLabels: id ? { trace_id: id } : {} });
+});
+
 async function reconcile() {
-  const { rows } = await pool.query(`
-    SELECT b.id, b.trace_id, b.span_id FROM bookings b JOIN payments p ON b.id=p.booking_id
-    LEFT JOIN tickets t ON b.id=t.booking_id LEFT JOIN violations v ON b.id=v.booking_id
-    WHERE t.booking_id IS NULL AND v.booking_id IS NULL
-    AND p.paid_at <= now()-$1::int*interval '1 millisecond' ORDER BY p.paid_at LIMIT 100
-  `, [contract.rule.withinMs]);
-  await Promise.all(rows.map(async row => {
-    const links = /^[a-f0-9]{32}$/.test(row.trace_id) && /^[a-f0-9]{16}$/.test(row.span_id)
-      ? [{ context: { traceId: row.trace_id, spanId: row.span_id, traceFlags: 1 } }] : [];
-    await span('assurance.violation', { 'booking.id': row.id, 'sentinel.priority': 'critical' }, async () => {
-      const record = await transaction(async client => {
-        await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [row.id]);
-        const current = await evidence(row.id, client);
-        if (!current || current.detected_at || assessment(current).status !== 'violated') return;
-        await client.query('INSERT INTO violations (booking_id,trace_id) VALUES ($1,$2)', [row.id, traceId()]);
-        return current;
-      });
-      if (!record) return;
-      report('assurance.violation', row.id, { station: record.station, fault: record.fault });
-      const id = traceId();
-      violationCounter.inc({ labels: {}, value: 1, exemplarLabels: id ? { trace_id: id } : {} });
-    }, { links });
-  }));
+  for (let batch = 0; batch < 10; batch++) {
+    if (await worker.runOnce() < 100) break;
+  }
   const [summary, stations, counts] = await Promise.all([
     totals(),
-    pool.query(`SELECT b.station,count(*)::int AS count FROM bookings b JOIN payments p ON b.id=p.booking_id
-      LEFT JOIN tickets t ON b.id=t.booking_id WHERE t.booking_id IS NULL GROUP BY b.station`),
+    pool.query(`SELECT b.station, b.channel, CASE WHEN b.station IN ('Thane','Kurla') THEN 'Central' ELSE 'Western' END AS line,
+      count(*)::int AS count FROM bookings b JOIN payments p ON b.id=p.booking_id
+      LEFT JOIN tickets t ON b.id=t.booking_id LEFT JOIN refunds r ON b.id=r.booking_id
+      WHERE t.booking_id IS NULL AND r.booking_id IS NULL GROUP BY b.station,b.channel`),
     pool.query(`SELECT fault,http_status,count(*)::int AS count FROM bookings
       WHERE http_status IS NOT NULL GROUP BY fault,http_status`),
   ]);
   for (const [measure, value] of Object.entries(summary)) business.set({ measure }, value);
+  const results = { verified: summary.verified_contracts, violated: summary.breached_contracts };
+  for (const outcome of ['verified', 'violated'] as const) {
+    contractResults.inc({ outcome }, Math.max(0, results[outcome] - publishedResults[outcome]));
+    publishedResults[outcome] = results[outcome];
+  }
   impact.reset();
-  for (const row of stations.rows) impact.set({ station: row.station }, row.count);
+  for (const row of stations.rows) impact.set({ station: row.station, line: row.line, channel: row.channel }, row.count);
   for (const row of counts.rows) scenarios.set({ fault: row.fault, http_status: row.http_status }, row.count);
   lastScan = Date.now();
   lastCheck.set(lastScan / 1000);
@@ -113,6 +110,7 @@ async function reconcile() {
 
 export async function startMonitor(onError: (error: unknown) => void) {
   await pool.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+  await backfillJobs();
   if (proxy) {
     const response = await fetch(proxy + '/proxies/otlp', { signal: AbortSignal.timeout(2000) });
     const exists = response.ok;
@@ -127,6 +125,14 @@ export async function startMonitor(onError: (error: unknown) => void) {
       await created.body?.cancel();
     }
   }
+  let recoveryBusy = false;
+  const runRecovery = async () => {
+    if (!autoRecover || recoveryBusy) return;
+    recoveryBusy = true;
+    try { await runRecoveryJobs(); }
+    catch (error) { onError(error); }
+    finally { recoveryBusy = false; }
+  };
   let busy = false;
   const scan = async () => {
     if (busy) return;
@@ -136,5 +142,5 @@ export async function startMonitor(onError: (error: unknown) => void) {
     finally { busy = false; }
   };
   await scan();
-  return setInterval(() => void scan(), 1000);
+  return setInterval(() => { void scan(); void runRecovery(); }, 1000);
 }

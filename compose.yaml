@@ -19,6 +19,7 @@ services:
       <<: *app-env
       SERVICE: booking
       SERVE_UI: "1"
+      SENTINEL_AUTO_RECOVER: ${SENTINEL_AUTO_RECOVER:-0}
       TOXIPROXY_URL: http://toxiproxy:8474
       COLLECTOR_HEALTH: http://collector:13133/
       LOKI_HEALTH: http://loki:3100/ready
@@ -58,6 +59,8 @@ services:
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:2.12.0
   collector:
+    environment:
+      SENTINEL_TRACE_SAMPLE_PERCENT: ${SENTINEL_TRACE_SAMPLE_PERCENT:-100}
     image: otel/opentelemetry-collector-contrib:0.141.0
     volumes: ["./observability/collector.yaml:/etc/otelcol-contrib/config.yaml:ro"]
   prometheus:
