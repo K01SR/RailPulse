@@ -171,7 +171,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sentinel_station_affected{station=~\"$station\"}"
+          "expr": "sentinel_station_affected{station=~\"$station\",line=~\"$line\",channel=~\"$channel\"}"
         }
       ],
       "id": 6,
@@ -181,6 +181,35 @@
         "w": 12,
         "h": 8
       }
+    },
+    {
+      "title": "Resolved by refund",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sentinel_ledger{job=\"booking\",measure=\"refunded\"}"
+        }
+      ]
     }
   ],
   "schemaVersion": 40,
@@ -202,6 +231,30 @@
           "uid": "prometheus"
         },
         "query": "label_values(sentinel_station_affected, station)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*"
+      },
+      {
+        "name": "line",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "label_values(sentinel_station_affected, line)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*"
+      },
+      {
+        "name": "channel",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "label_values(sentinel_station_affected, channel)",
         "refresh": 2,
         "includeAll": true,
         "allValue": ".*"

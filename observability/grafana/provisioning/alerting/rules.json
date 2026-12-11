@@ -195,6 +195,69 @@
           "labels": {
             "project": "sentinel"
           }
+        },
+        {
+          "uid": "sentinel-burn",
+          "title": "Contract error budget burning quickly",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 60,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                },
+                "expr": "(((sum(rate(sentinel_contract_results_total{job=\"booking\",outcome=\"violated\"}[1m])) / sum(rate(sentinel_contract_results_total{job=\"booking\"}[1m]))) / 0.01) > 6) and (((sum(rate(sentinel_contract_results_total{job=\"booking\",outcome=\"violated\"}[5m])) / sum(rate(sentinel_contract_results_total{job=\"booking\"}[5m]))) / 0.01) > 6)",
+                "refId": "A",
+                "instant": true,
+                "range": false,
+                "intervalMs": 2000,
+                "maxDataPoints": 600
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "type": "threshold",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "10s",
+          "annotations": {
+            "summary": "Contract failures exceeded 6 times the 99% objective in both windows."
+          },
+          "labels": {
+            "project": "sentinel"
+          }
         }
       ]
     }

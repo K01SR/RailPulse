@@ -121,7 +121,7 @@
       }
     },
     {
-      "title": "Paid outcomes awaiting reconciliation deadline",
+      "title": "Verification deferred (stale or unavailable evidence)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -138,7 +138,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "clamp_min(sentinel_ledger{job=\"booking\",measure=\"affected\"} - ignoring(measure) sentinel_ledger{job=\"booking\",measure=\"open_violations\"}, 0)"
+          "expr": "sentinel_ledger{job=\"booking\",measure=\"unknown_evidence\"}"
         }
       ],
       "id": 5,
@@ -150,7 +150,7 @@
       }
     },
     {
-      "title": "Mean detection to ticket recovery",
+      "title": "Mean time from detection to resolution",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -179,6 +179,124 @@
         "w": 12,
         "h": 8
       }
+    },
+    {
+      "title": "Assurance jobs waiting for evidence",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sentinel_ledger{job=\"booking\",measure=\"queued_checks\"}"
+        }
+      ]
+    },
+    {
+      "title": "Collector exporter queue (%)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * otelcol_exporter_queue_size / otelcol_exporter_queue_capacity"
+        }
+      ]
+    },
+    {
+      "title": "Tail sampler early drops",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(otelcol_processor_tail_sampling_sampling_trace_dropped_too_early_total[1m]))"
+        }
+      ]
+    },
+    {
+      "title": "99% contract SLO burn rate (5 minutes)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(rate(sentinel_contract_results_total{job=\"booking\",outcome=\"violated\"}[5m])) / sum(rate(sentinel_contract_results_total{job=\"booking\"}[5m]))) / 0.01"
+        }
+      ]
     }
   ],
   "schemaVersion": 40,

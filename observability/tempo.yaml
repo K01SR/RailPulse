@@ -13,15 +13,3 @@ storage:
       path: /tmp/tempo/wal
     local:
       path: /tmp/tempo/blocks
-metrics_generator:
-  registry:
-    collection_interval: 5s
-  storage:
-    path: /tmp/tempo/generator
-    remote_write:
-      - url: http://prometheus:9090/api/v1/write
-        send_exemplars: true
-overrides:
-  defaults:
-    metrics_generator:
-      processors: [service-graphs, span-metrics]
